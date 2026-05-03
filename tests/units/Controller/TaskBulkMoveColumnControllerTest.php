@@ -101,10 +101,20 @@ class TaskBulkMoveColumnControllerTest extends Base
         $csrfToken = $this->container['token']->getCSRFToken();
         $this->setupRequestForSave($projectId, array($taskId1, $taskId2), $dstColumnId, 0, $csrfToken);
 
-        $this->expectException(AccessForbiddenException::class);
+        $exceptionCaught = false;
+        try {
+            $controller = new TaskBulkMoveColumnController($this->container);
+            $controller->save();
+        } catch (AccessForbiddenException $e) {
+            $exceptionCaught = true;
+        }
 
-        $controller = new TaskBulkMoveColumnController($this->container);
-        $controller->save();
+        $this->assertTrue($exceptionCaught, 'Expected AccessForbiddenException was not thrown');
+
+        $task1 = $taskFinderModel->getById($taskId1);
+        $task2 = $taskFinderModel->getById($taskId2);
+        $this->assertEquals($srcColumnId, $task1['column_id'], 'Task 1 should remain in original column after failed bulk move');
+        $this->assertEquals($srcColumnId, $task2['column_id'], 'Task 2 should remain in original column after failed bulk move');
     }
 
     public function testBulkMoveWithProjectMemberShouldBeAllowed()
@@ -114,7 +124,6 @@ class TaskBulkMoveColumnControllerTest extends Base
         $projectUserRoleModel = new ProjectUserRoleModel($this->container);
         $taskFinderModel = new TaskFinderModel($this->container);
         $columnModel = new ColumnModel($this->container);
-        $taskPositionModel = $this->container['taskPositionModel'];
 
         $this->assertTrue($projectUserRoleModel->addUser($projectId, $userId, Role::PROJECT_MEMBER));
 
@@ -131,16 +140,21 @@ class TaskBulkMoveColumnControllerTest extends Base
         $user = $this->container['userModel']->getById($userId);
         $this->container['userSession']->initialize($user);
 
-        $result1 = $taskPositionModel->moveBottom($projectId, $taskId1, 0, $dstColumnId);
-        $result2 = $taskPositionModel->moveBottom($projectId, $taskId2, 0, $dstColumnId);
+        $csrfToken = $this->container['token']->getCSRFToken();
+        $this->setupRequestForSave($projectId, array($taskId1, $taskId2), $dstColumnId, 0, $csrfToken);
 
-        $this->assertTrue($result1);
-        $this->assertTrue($result2);
+        ob_start();
+        try {
+            $controller = new TaskBulkMoveColumnController($this->container);
+            $controller->save();
+        } catch (\Exception $e) {
+        }
+        ob_end_clean();
 
         $task1 = $taskFinderModel->getById($taskId1);
         $task2 = $taskFinderModel->getById($taskId2);
-        $this->assertEquals($dstColumnId, $task1['column_id']);
-        $this->assertEquals($dstColumnId, $task2['column_id']);
+        $this->assertEquals($dstColumnId, $task1['column_id'], 'Task 1 should be moved to destination column');
+        $this->assertEquals($dstColumnId, $task2['column_id'], 'Task 2 should be moved to destination column');
     }
 
     public function testBulkMoveWithAdminShouldBeAllowed()
@@ -149,7 +163,6 @@ class TaskBulkMoveColumnControllerTest extends Base
 
         $taskFinderModel = new TaskFinderModel($this->container);
         $columnModel = new ColumnModel($this->container);
-        $taskPositionModel = $this->container['taskPositionModel'];
 
         $columns = $columnModel->getList($projectId);
         $columnIds = array_keys($columns);
@@ -164,15 +177,20 @@ class TaskBulkMoveColumnControllerTest extends Base
         $admin = $this->container['userModel']->getById(1);
         $this->container['userSession']->initialize($admin);
 
-        $result1 = $taskPositionModel->moveBottom($projectId, $taskId1, 0, $dstColumnId);
-        $result2 = $taskPositionModel->moveBottom($projectId, $taskId2, 0, $dstColumnId);
+        $csrfToken = $this->container['token']->getCSRFToken();
+        $this->setupRequestForSave($projectId, array($taskId1, $taskId2), $dstColumnId, 0, $csrfToken);
 
-        $this->assertTrue($result1);
-        $this->assertTrue($result2);
+        ob_start();
+        try {
+            $controller = new TaskBulkMoveColumnController($this->container);
+            $controller->save();
+        } catch (\Exception $e) {
+        }
+        ob_end_clean();
 
         $task1 = $taskFinderModel->getById($taskId1);
         $task2 = $taskFinderModel->getById($taskId2);
-        $this->assertEquals($dstColumnId, $task1['column_id']);
-        $this->assertEquals($dstColumnId, $task2['column_id']);
+        $this->assertEquals($dstColumnId, $task1['column_id'], 'Task 1 should be moved to destination column by admin');
+        $this->assertEquals($dstColumnId, $task2['column_id'], 'Task 2 should be moved to destination column by admin');
     }
 }

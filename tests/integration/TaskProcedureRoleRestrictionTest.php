@@ -30,9 +30,19 @@ class TaskProcedureRoleRestrictionTest extends BaseProcedureTest
 
         $task = $this->admin->getTask($taskId);
         $this->assertEquals(1, $task['column_id']);
+        $originalColumnId = $task['column_id'];
 
-        $this->expectException('JsonRPC\Exception\AccessDeniedException');
-        $this->user->moveTaskPosition($this->projectId, $taskId, 2, 1, 0);
+        $exceptionCaught = false;
+        try {
+            $this->user->moveTaskPosition($this->projectId, $taskId, 2, 1, 0);
+        } catch (\JsonRPC\Exception\AccessDeniedException $e) {
+            $exceptionCaught = true;
+        }
+
+        $this->assertTrue($exceptionCaught, 'Expected AccessDeniedException was not thrown');
+
+        $task = $this->admin->getTask($taskId);
+        $this->assertEquals($originalColumnId, $task['column_id'], 'Task should remain in original column after failed moveTaskPosition');
     }
 
     public function testMoveTaskPositionWithProjectMemberShouldBeAllowed()
@@ -50,7 +60,7 @@ class TaskProcedureRoleRestrictionTest extends BaseProcedureTest
         $this->assertTrue($result);
 
         $task = $this->admin->getTask($taskId);
-        $this->assertEquals(2, $task['column_id']);
+        $this->assertEquals(2, $task['column_id'], 'Task should be moved to column 2');
     }
 
     public function testMoveTaskPositionWithAdminShouldBeAllowed()
@@ -67,7 +77,7 @@ class TaskProcedureRoleRestrictionTest extends BaseProcedureTest
         $this->assertTrue($result);
 
         $task = $this->admin->getTask($taskId);
-        $this->assertEquals(2, $task['column_id']);
+        $this->assertEquals(2, $task['column_id'], 'Task should be moved to column 2 by admin');
     }
 
     public function testCloseTaskWithCustomRoleAndOpenCloseRestrictionShouldBeDenied()
@@ -91,9 +101,19 @@ class TaskProcedureRoleRestrictionTest extends BaseProcedureTest
 
         $task = $this->admin->getTask($taskId);
         $this->assertEquals(1, $task['is_active']);
+        $originalStatus = $task['is_active'];
 
-        $this->expectException('JsonRPC\Exception\AccessDeniedException');
-        $this->user->closeTask($taskId);
+        $exceptionCaught = false;
+        try {
+            $this->user->closeTask($taskId);
+        } catch (\JsonRPC\Exception\AccessDeniedException $e) {
+            $exceptionCaught = true;
+        }
+
+        $this->assertTrue($exceptionCaught, 'Expected AccessDeniedException was not thrown');
+
+        $task = $this->admin->getTask($taskId);
+        $this->assertEquals($originalStatus, $task['is_active'], 'Task should remain open after failed closeTask');
     }
 
     public function testCloseTaskWithProjectMemberShouldBeAllowed()
@@ -111,7 +131,7 @@ class TaskProcedureRoleRestrictionTest extends BaseProcedureTest
         $this->assertTrue($result);
 
         $task = $this->admin->getTask($taskId);
-        $this->assertEquals(0, $task['is_active']);
+        $this->assertEquals(0, $task['is_active'], 'Task should be closed');
     }
 
     public function testCloseTaskWithAdminShouldBeAllowed()
@@ -128,7 +148,7 @@ class TaskProcedureRoleRestrictionTest extends BaseProcedureTest
         $this->assertTrue($result);
 
         $task = $this->admin->getTask($taskId);
-        $this->assertEquals(0, $task['is_active']);
+        $this->assertEquals(0, $task['is_active'], 'Task should be closed by admin');
     }
 
     public function testOpenTaskWithCustomRoleAndOpenCloseRestrictionShouldBeDenied()
@@ -153,9 +173,19 @@ class TaskProcedureRoleRestrictionTest extends BaseProcedureTest
         $this->admin->closeTask($taskId);
         $task = $this->admin->getTask($taskId);
         $this->assertEquals(0, $task['is_active']);
+        $originalStatus = $task['is_active'];
 
-        $this->expectException('JsonRPC\Exception\AccessDeniedException');
-        $this->user->openTask($taskId);
+        $exceptionCaught = false;
+        try {
+            $this->user->openTask($taskId);
+        } catch (\JsonRPC\Exception\AccessDeniedException $e) {
+            $exceptionCaught = true;
+        }
+
+        $this->assertTrue($exceptionCaught, 'Expected AccessDeniedException was not thrown');
+
+        $task = $this->admin->getTask($taskId);
+        $this->assertEquals($originalStatus, $task['is_active'], 'Task should remain closed after failed openTask');
     }
 
     public function testOpenTaskWithProjectMemberShouldBeAllowed()
@@ -174,7 +204,7 @@ class TaskProcedureRoleRestrictionTest extends BaseProcedureTest
         $this->assertTrue($result);
 
         $task = $this->admin->getTask($taskId);
-        $this->assertEquals(1, $task['is_active']);
+        $this->assertEquals(1, $task['is_active'], 'Task should be open');
     }
 
     public function testOpenTaskWithAdminShouldBeAllowed()
@@ -192,6 +222,6 @@ class TaskProcedureRoleRestrictionTest extends BaseProcedureTest
         $this->assertTrue($result);
 
         $task = $this->admin->getTask($taskId);
-        $this->assertEquals(1, $task['is_active']);
+        $this->assertEquals(1, $task['is_active'], 'Task should be open by admin');
     }
 }
