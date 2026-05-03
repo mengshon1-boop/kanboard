@@ -87,10 +87,18 @@ class TaskStatusControllerTest extends Base
         $task = $taskFinderModel->getById($taskId);
         $this->assertEquals(1, $task['is_active']);
 
-        $this->expectException(AccessForbiddenException::class);
+        $exceptionCaught = false;
+        try {
+            $controller = new TaskStatusController($this->container);
+            $controller->close();
+        } catch (AccessForbiddenException $e) {
+            $exceptionCaught = true;
+        }
 
-        $controller = new TaskStatusController($this->container);
-        $controller->close();
+        $this->assertTrue($exceptionCaught, 'Expected AccessForbiddenException was not thrown');
+
+        $task = $taskFinderModel->getById($taskId);
+        $this->assertEquals(1, $task['is_active'], 'Task should remain open after failed close attempt');
     }
 
     public function testCloseTaskWithProjectMemberShouldBeAllowed()
@@ -99,7 +107,6 @@ class TaskStatusControllerTest extends Base
 
         $projectUserRoleModel = new ProjectUserRoleModel($this->container);
         $taskFinderModel = new TaskFinderModel($this->container);
-        $taskStatusModel = $this->container['taskStatusModel'];
 
         $this->assertTrue($projectUserRoleModel->addUser($projectId, $userId, Role::PROJECT_MEMBER));
 
@@ -109,11 +116,46 @@ class TaskStatusControllerTest extends Base
         $task = $taskFinderModel->getById($taskId);
         $this->assertEquals(1, $task['is_active']);
 
-        $result = $taskStatusModel->close($taskId);
-        $this->assertTrue($result);
+        $csrfToken = $this->container['token']->getCSRFToken();
+        $this->setupRequest($taskId, $projectId, 'yes', $csrfToken);
+
+        ob_start();
+        try {
+            $controller = new TaskStatusController($this->container);
+            $controller->close();
+        } catch (\Exception $e) {
+        }
+        ob_end_clean();
 
         $task = $taskFinderModel->getById($taskId);
-        $this->assertEquals(0, $task['is_active']);
+        $this->assertEquals(0, $task['is_active'], 'Task should be closed after successful close operation');
+    }
+
+    public function testCloseTaskWithAdminShouldBeAllowed()
+    {
+        list(, $projectId, $taskId) = $this->createTestUserAndProject();
+
+        $taskFinderModel = new TaskFinderModel($this->container);
+
+        $admin = $this->container['userModel']->getById(1);
+        $this->container['userSession']->initialize($admin);
+
+        $task = $taskFinderModel->getById($taskId);
+        $this->assertEquals(1, $task['is_active']);
+
+        $csrfToken = $this->container['token']->getCSRFToken();
+        $this->setupRequest($taskId, $projectId, 'yes', $csrfToken);
+
+        ob_start();
+        try {
+            $controller = new TaskStatusController($this->container);
+            $controller->close();
+        } catch (\Exception $e) {
+        }
+        ob_end_clean();
+
+        $task = $taskFinderModel->getById($taskId);
+        $this->assertEquals(0, $task['is_active'], 'Task should be closed after successful close operation by admin');
     }
 
     public function testOpenTaskWithCustomRoleAndOpenCloseRestrictionShouldBeDenied()
@@ -146,10 +188,18 @@ class TaskStatusControllerTest extends Base
 
         $this->setupRequest($taskId, $projectId);
 
-        $this->expectException(AccessForbiddenException::class);
+        $exceptionCaught = false;
+        try {
+            $controller = new TaskStatusController($this->container);
+            $controller->open();
+        } catch (AccessForbiddenException $e) {
+            $exceptionCaught = true;
+        }
 
-        $controller = new TaskStatusController($this->container);
-        $controller->open();
+        $this->assertTrue($exceptionCaught, 'Expected AccessForbiddenException was not thrown');
+
+        $task = $taskFinderModel->getById($taskId);
+        $this->assertEquals(0, $task['is_active'], 'Task should remain closed after failed open attempt');
     }
 
     public function testOpenTaskWithProjectMemberShouldBeAllowed()
@@ -169,31 +219,19 @@ class TaskStatusControllerTest extends Base
         $user = $this->container['userModel']->getById($userId);
         $this->container['userSession']->initialize($user);
 
-        $result = $taskStatusModel->open($taskId);
-        $this->assertTrue($result);
+        $csrfToken = $this->container['token']->getCSRFToken();
+        $this->setupRequest($taskId, $projectId, 'yes', $csrfToken);
+
+        ob_start();
+        try {
+            $controller = new TaskStatusController($this->container);
+            $controller->open();
+        } catch (\Exception $e) {
+        }
+        ob_end_clean();
 
         $task = $taskFinderModel->getById($taskId);
-        $this->assertEquals(1, $task['is_active']);
-    }
-
-    public function testCloseTaskWithAdminShouldBeAllowed()
-    {
-        list(, $projectId, $taskId) = $this->createTestUserAndProject();
-
-        $taskFinderModel = new TaskFinderModel($this->container);
-        $taskStatusModel = $this->container['taskStatusModel'];
-
-        $admin = $this->container['userModel']->getById(1);
-        $this->container['userSession']->initialize($admin);
-
-        $task = $taskFinderModel->getById($taskId);
-        $this->assertEquals(1, $task['is_active']);
-
-        $result = $taskStatusModel->close($taskId);
-        $this->assertTrue($result);
-
-        $task = $taskFinderModel->getById($taskId);
-        $this->assertEquals(0, $task['is_active']);
+        $this->assertEquals(1, $task['is_active'], 'Task should be open after successful open operation');
     }
 
     public function testOpenTaskWithAdminShouldBeAllowed()
@@ -203,17 +241,25 @@ class TaskStatusControllerTest extends Base
         $taskFinderModel = new TaskFinderModel($this->container);
         $taskStatusModel = $this->container['taskStatusModel'];
 
-        $admin = $this->container['userModel']->getById(1);
-        $this->container['userSession']->initialize($admin);
-
         $taskStatusModel->close($taskId);
         $task = $taskFinderModel->getById($taskId);
         $this->assertEquals(0, $task['is_active']);
 
-        $result = $taskStatusModel->open($taskId);
-        $this->assertTrue($result);
+        $admin = $this->container['userModel']->getById(1);
+        $this->container['userSession']->initialize($admin);
+
+        $csrfToken = $this->container['token']->getCSRFToken();
+        $this->setupRequest($taskId, $projectId, 'yes', $csrfToken);
+
+        ob_start();
+        try {
+            $controller = new TaskStatusController($this->container);
+            $controller->open();
+        } catch (\Exception $e) {
+        }
+        ob_end_clean();
 
         $task = $taskFinderModel->getById($taskId);
-        $this->assertEquals(1, $task['is_active']);
+        $this->assertEquals(1, $task['is_active'], 'Task should be open after successful open operation by admin');
     }
 }
