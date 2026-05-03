@@ -2,6 +2,8 @@
 
 namespace Kanboard\Controller;
 
+use Kanboard\Core\Controller\AccessForbiddenException;
+
 /**
  * Task Status controller
  *
@@ -42,6 +44,10 @@ class TaskStatusController extends BaseController
     private function changeStatus($method, $template, $success_message, $failure_message)
     {
         $task = $this->getTask();
+
+        if (! $this->helper->projectRole->canChangeTaskStatusInColumn($task['project_id'], $task['column_id'])) {
+            throw new AccessForbiddenException(e('You are not allowed to change the status of this task.'));
+        }
 
         if ($this->request->getStringParam('confirmation') === 'yes') {
             $this->checkCSRFParam();
