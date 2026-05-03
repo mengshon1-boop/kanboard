@@ -2,6 +2,7 @@
 
 namespace Kanboard\Api\Procedure;
 
+use JsonRPC\Exception\AccessDeniedException;
 use Kanboard\Api\Authorization\ProjectAuthorization;
 use Kanboard\Api\Authorization\TaskAuthorization;
 use Kanboard\Filter\TaskProjectFilter;
@@ -56,12 +57,24 @@ class TaskProcedure extends BaseProcedure
     public function openTask($task_id)
     {
         TaskAuthorization::getInstance($this->container)->check($this->getClassName(), 'openTask', $task_id);
+        $task = $this->taskFinderModel->getById($task_id);
+
+        if (! $this->helper->projectRole->canChangeTaskStatusInColumn($task['project_id'], $task['column_id'])) {
+            throw new AccessDeniedException('You are not allowed to change the status of this task.');
+        }
+
         return $this->taskStatusModel->open($task_id);
     }
 
     public function closeTask($task_id)
     {
         TaskAuthorization::getInstance($this->container)->check($this->getClassName(), 'closeTask', $task_id);
+        $task = $this->taskFinderModel->getById($task_id);
+
+        if (! $this->helper->projectRole->canChangeTaskStatusInColumn($task['project_id'], $task['column_id'])) {
+            throw new AccessDeniedException('You are not allowed to change the status of this task.');
+        }
+
         return $this->taskStatusModel->close($task_id);
     }
 
@@ -74,10 +87,16 @@ class TaskProcedure extends BaseProcedure
     public function moveTaskPosition($project_id, $task_id, $column_id, $position, $swimlane_id)
     {
         TaskAuthorization::getInstance($this->container)->check($this->getClassName(), 'moveTaskPosition', $task_id);
-        $taskProjectId = $this->taskFinderModel->getProjectId($task_id);
+        $task = $this->taskFinderModel->getById($task_id);
+        $taskProjectId = $task['project_id'];
+        $srcColumnId = $task['column_id'];
 
         if ($taskProjectId !== (int) $project_id) {
             return false;
+        }
+
+        if (! $this->helper->projectRole->canMoveTask($project_id, $srcColumnId, $column_id)) {
+            throw new AccessDeniedException('You are not allowed to move this task.');
         }
 
         ProjectAuthorization::getInstance($this->container)->check($this->getClassName(), 'moveTaskPosition', $project_id);
