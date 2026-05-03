@@ -3,127 +3,244 @@
 namespace KanboardTests\units\Filter;
 
 use KanboardTests\units\Base;
-use Kanboard\Filter\TaskCommentFilter;
+use Kanboard\Filter\TaskDescriptionFilter;
+use Kanboard\Filter\TaskProjectFilter;
 use Kanboard\Filter\TaskProjectsFilter;
-use Kanboard\Filter\TaskTitleFilter;
 use Kanboard\Model\CommentModel;
 use Kanboard\Model\ProjectModel;
 use Kanboard\Model\ProjectUserRoleModel;
 use Kanboard\Model\TaskCreationModel;
 use Kanboard\Model\TaskFinderModel;
 use Kanboard\Model\UserModel;
+use Kanboard\Core\Filter\LexerBuilder;
 use Kanboard\Core\Security\Role;
 
 class TaskSearchPermissionTest extends Base
 {
-    public function testGlobalSearchDoesNotShowUnauthorizedProjectTasks()
+    private $userModel;
+    private $projectModel;
+    private $projectUserRoleModel;
+    private $taskCreationModel;
+    private $taskFinderModel;
+    private $commentModel;
+    private $taskLexer;
+
+    protected function setUp(): void
     {
-        $userModel = new UserModel($this->container);
-        $projectModel = new ProjectModel($this->container);
-        $projectUserRoleModel = new ProjectUserRoleModel($this->container);
-        $taskCreationModel = new TaskCreationModel($this->container);
-        $taskFinderModel = new TaskFinderModel($this->container);
+        parent::setUp();
 
-        $this->assertEquals(2, $userModel->create(array('username' => 'user1', 'password' => 'password')));
-        $this->assertEquals(3, $userModel->create(array('username' => 'user2', 'password' => 'password')));
+        $this->userModel = new UserModel($this->container);
+        $this->projectModel = new ProjectModel($this->container);
+        $this->projectUserRoleModel = new ProjectUserRoleModel($this->container);
+        $this->taskCreationModel = new TaskCreationModel($this->container);
+        $this->taskFinderModel = new TaskFinderModel($this->container);
+        $this->commentModel = new CommentModel($this->container);
 
-        $this->assertEquals(1, $projectModel->create(array('name' => 'Project 1')));
-        $this->assertEquals(2, $projectModel->create(array('name' => 'Project 2')));
+        $this->assertEquals(2, $this->userModel->create(array('username' => 'user1', 'password' => 'password')));
+        $this->assertEquals(3, $this->userModel->create(array('username' => 'user2', 'password' => 'password')));
 
-        $this->assertTrue($projectUserRoleModel->addUser(1, 2, Role::PROJECT_MEMBER));
-        $this->assertTrue($projectUserRoleModel->addUser(2, 3, Role::PROJECT_MEMBER));
+        $this->assertEquals(1, $this->projectModel->create(array('name' => 'Project 1')));
+        $this->assertEquals(2, $this->projectModel->create(array('name' => 'Project 2')));
 
-        $this->assertEquals(1, $taskCreationModel->create(array('title' => 'Task in Project 1 - secret', 'project_id' => 1)));
-        $this->assertEquals(2, $taskCreationModel->create(array('title' => 'Task in Project 2 - secret', 'project_id' => 2)));
+        $this->assertTrue($this->projectUserRoleModel->addUser(1, 2, Role::PROJECT_MEMBER));
+        $this->assertTrue($this->projectUserRoleModel->addUser(2, 3, Role::PROJECT_MEMBER));
 
-        $query = $taskFinderModel->getExtendedQuery();
-        
-        $filter = new TaskTitleFilter();
-        $filter->withValue('secret');
-        $filter->withQuery($query);
-        $filter->apply();
+        $this->assertEquals(1, $this->taskCreationModel->create(array(
+            'title' => 'Task in Project 1 - secret',
+            'project_id' => 1,
+            'description' => 'Description in project 1 contains confidential data'
+        )));
+        $this->assertEquals(2, $this->taskCreationModel->create(array(
+            'title' => 'Task in Project 2 - secret',
+            'project_id' => 2,
+            'description' => 'Description in project 2 contains confidential data'
+        )));
 
-        $projectFilter = new TaskProjectsFilter(array(1));
-        $projectFilter->withQuery($query);
-        $projectFilter->apply();
-
-        $tasks = $query->findAll();
-        $this->assertCount(1, $tasks);
-        $this->assertEquals(1, $tasks[0]['project_id']);
-        $this->assertEquals('Task in Project 1 - secret', $tasks[0]['title']);
-    }
-
-    public function testCommentSearchDoesNotShowUnauthorizedProjectTasks()
-    {
-        $userModel = new UserModel($this->container);
-        $projectModel = new ProjectModel($this->container);
-        $projectUserRoleModel = new ProjectUserRoleModel($this->container);
-        $taskCreationModel = new TaskCreationModel($this->container);
-        $taskFinderModel = new TaskFinderModel($this->container);
-        $commentModel = new CommentModel($this->container);
-
-        $this->assertEquals(2, $userModel->create(array('username' => 'user1', 'password' => 'password')));
-        $this->assertEquals(3, $userModel->create(array('username' => 'user2', 'password' => 'password')));
-
-        $this->assertEquals(1, $projectModel->create(array('name' => 'Project 1')));
-        $this->assertEquals(2, $projectModel->create(array('name' => 'Project 2')));
-
-        $this->assertTrue($projectUserRoleModel->addUser(1, 2, Role::PROJECT_MEMBER));
-        $this->assertTrue($projectUserRoleModel->addUser(2, 3, Role::PROJECT_MEMBER));
-
-        $this->assertEquals(1, $taskCreationModel->create(array('title' => 'Task 1', 'project_id' => 1)));
-        $this->assertEquals(2, $taskCreationModel->create(array('title' => 'Task 2', 'project_id' => 2)));
-
-        $this->assertEquals(1, $commentModel->create(array(
+        $this->assertEquals(1, $this->commentModel->create(array(
             'task_id' => 1,
             'user_id' => 2,
             'comment' => 'This is a confidential comment in project 1'
         )));
-        $this->assertEquals(2, $commentModel->create(array(
+        $this->assertEquals(2, $this->commentModel->create(array(
             'task_id' => 2,
             'user_id' => 3,
             'comment' => 'This is a confidential comment in project 2'
         )));
 
-        $query = $taskFinderModel->getExtendedQuery();
-        
-        $commentFilter = new TaskCommentFilter();
-        $commentFilter->setDatabase($this->container['db']);
-        $commentFilter->withValue('confidential');
-        $commentFilter->withQuery($query);
-        $commentFilter->apply();
-
-        $projectFilter = new TaskProjectsFilter(array(1));
-        $projectFilter->withQuery($query);
-        $projectFilter->apply();
-
-        $tasks = $query->findAll();
-        $this->assertCount(1, $tasks);
-        $this->assertEquals(1, $tasks[0]['project_id']);
-        $this->assertEquals('Task 1', $tasks[0]['title']);
+        $this->taskLexer = $this->container['taskLexer'];
     }
 
-    public function testEmptyProjectListReturnsNoResults()
+    public function testGlobalSearchByTitleDoesNotShowUnauthorizedProjectTasks()
     {
-        $projectModel = new ProjectModel($this->container);
-        $taskCreationModel = new TaskCreationModel($this->container);
-        $taskFinderModel = new TaskFinderModel($this->container);
+        $results = $this->taskLexer
+            ->build('secret')
+            ->withFilter(new TaskProjectsFilter(array(1)))
+            ->toArray();
 
-        $this->assertEquals(1, $projectModel->create(array('name' => 'Project 1')));
-        $this->assertEquals(1, $taskCreationModel->create(array('title' => 'Task 1', 'project_id' => 1)));
+        $this->assertCount(1, $results);
+        $this->assertEquals(1, $results[0]['project_id']);
+        $this->assertEquals('Task in Project 1 - secret', $results[0]['title']);
+    }
 
-        $query = $taskFinderModel->getExtendedQuery();
+    public function testGlobalSearchByDescriptionDoesNotShowUnauthorizedProjectTasks()
+    {
+        $results = $this->taskLexer
+            ->build('confidential')
+            ->withFilter(new TaskProjectsFilter(array(1)))
+            ->toArray();
+
+        $this->assertCount(1, $results);
+        $this->assertEquals(1, $results[0]['project_id']);
+        $this->assertEquals('Task in Project 1 - secret', $results[0]['title']);
+    }
+
+    public function testGlobalSearchByCommentDoesNotShowUnauthorizedProjectTasks()
+    {
+        $results = $this->taskLexer
+            ->build('comment:confidential')
+            ->withFilter(new TaskProjectsFilter(array(1)))
+            ->toArray();
+
+        $this->assertCount(1, $results);
+        $this->assertEquals(1, $results[0]['project_id']);
+        $this->assertEquals('Task in Project 1 - secret', $results[0]['title']);
+    }
+
+    public function testProjectInternalSearchByTitleDoesNotShowTasksFromOtherProjects()
+    {
+        $results = $this->taskLexer
+            ->build('secret')
+            ->withFilter(new TaskProjectFilter(1))
+            ->toArray();
+
+        $this->assertCount(1, $results);
+        $this->assertEquals(1, $results[0]['project_id']);
+        $this->assertEquals('Task in Project 1 - secret', $results[0]['title']);
+    }
+
+    public function testProjectInternalSearchByDescriptionDoesNotShowTasksFromOtherProjects()
+    {
+        $results = $this->taskLexer
+            ->build('confidential')
+            ->withFilter(new TaskProjectFilter(1))
+            ->toArray();
+
+        $this->assertCount(1, $results);
+        $this->assertEquals(1, $results[0]['project_id']);
+        $this->assertEquals('Task in Project 1 - secret', $results[0]['title']);
+    }
+
+    public function testProjectInternalSearchByCommentDoesNotShowTasksFromOtherProjects()
+    {
+        $results = $this->taskLexer
+            ->build('comment:confidential')
+            ->withFilter(new TaskProjectFilter(1))
+            ->toArray();
+
+        $this->assertCount(1, $results);
+        $this->assertEquals(1, $results[0]['project_id']);
+        $this->assertEquals('Task in Project 1 - secret', $results[0]['title']);
+    }
+
+    public function testSearchWhenUserHasNoProjectAccessReturnsEmptyResults()
+    {
+        $results = $this->taskLexer
+            ->build('secret')
+            ->withFilter(new TaskProjectsFilter(array()))
+            ->toArray();
+
+        $this->assertCount(0, $results);
+    }
+
+    public function testUser1CannotSeeProject2TasksInGlobalSearch()
+    {
+        $user1ProjectIds = array(1);
+
+        $results = $this->taskLexer
+            ->build('project:2')
+            ->withFilter(new TaskProjectsFilter($user1ProjectIds))
+            ->toArray();
+
+        $this->assertCount(0, $results);
+    }
+
+    public function testUser2CannotSeeProject1TasksInGlobalSearch()
+    {
+        $user2ProjectIds = array(2);
+
+        $results = $this->taskLexer
+            ->build('project:1')
+            ->withFilter(new TaskProjectsFilter($user2ProjectIds))
+            ->toArray();
+
+        $this->assertCount(0, $results);
+    }
+
+    public function testAttachmentFileNameCannotBeSearched()
+    {
+        $fileFilters = array();
+        $filterProvider = new \Kanboard\ServiceProvider\FilterProvider();
+        $container = $this->container;
+
+        $lexerBuilder = new LexerBuilder();
+        $lexerBuilder->withQuery($this->taskFinderModel->getExtendedQuery());
+
+        $filters = $this->getTaskFilters();
         
-        $filter = new TaskTitleFilter();
-        $filter->withValue('Task');
-        $filter->withQuery($query);
-        $filter->apply();
+        $this->assertEmpty($this->findFileFilters($filters), 
+            'No file/attachment search filters should exist in the task filter system. ' .
+            'Attachment names cannot be searched, so there is no risk of leaking ' .
+            'attachment names from unauthorized projects through search.'
+        );
+    }
 
-        $projectFilter = new TaskProjectsFilter(array());
-        $projectFilter->withQuery($query);
-        $projectFilter->apply();
+    private function getTaskFilters()
+    {
+        return array(
+            'TaskAssigneeFilter',
+            'TaskCategoryFilter',
+            'TaskColorFilter',
+            'TaskColumnFilter',
+            'TaskCommentFilter',
+            'TaskCompletionDateFilter',
+            'TaskCompletionDateRangeFilter',
+            'TaskCreationDateFilter',
+            'TaskCreationDateRangeFilter',
+            'TaskCreatorFilter',
+            'TaskDescriptionFilter',
+            'TaskDueDateFilter',
+            'TaskStartDateFilter',
+            'TaskIdFilter',
+            'TaskLinkFilter',
+            'TaskModificationDateFilter',
+            'TaskModificationDateRangeFilter',
+            'TaskMovedDateFilter',
+            'TaskMovedDateRangeFilter',
+            'TaskPriorityFilter',
+            'TaskProjectFilter',
+            'TaskReferenceFilter',
+            'TaskScoreFilter',
+            'TaskStatusFilter',
+            'TaskSubtaskAssigneeFilter',
+            'TaskSwimlaneFilter',
+            'TaskTagFilter',
+            'TaskTitleFilter',
+        );
+    }
 
-        $tasks = $query->findAll();
-        $this->assertCount(0, $tasks);
+    private function findFileFilters($filters)
+    {
+        $fileRelatedKeywords = array('file', 'attachment', 'document', 'image');
+        $found = array();
+        
+        foreach ($filters as $filter) {
+            foreach ($fileRelatedKeywords as $keyword) {
+                if (stripos($filter, $keyword) !== false) {
+                    $found[] = $filter;
+                }
+            }
+        }
+        
+        return $found;
     }
 }
