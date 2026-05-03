@@ -303,4 +303,204 @@ class ProcedureAuthorizationTest extends BaseProcedureTest
 
         $this->assertTrue($this->user->removeSubtask($subtaskId));
     }
+
+    public function testProjectViewerCannotCreateComment()
+    {
+        $projectId = $this->manager->createProject(array(
+            'name' => 'Test Project for Viewer Comment',
+            'owner_id' => $this->managerUserId,
+        ));
+
+        $this->assertNotFalse($projectId);
+        $this->assertTrue($this->manager->addProjectUser($projectId, $this->userUserId, 'project-viewer'));
+
+        $taskId = $this->manager->createTask('My Task', $projectId);
+        $this->assertNotFalse($taskId);
+
+        $initialComments = $this->manager->getAllComments($taskId);
+        $this->assertCount(0, $initialComments);
+
+        $exceptionCaught = false;
+        try {
+            $this->user->createComment($taskId, $this->userUserId, 'Comment from viewer');
+        } catch (\JsonRPC\Exception\AccessDeniedException $e) {
+            $exceptionCaught = true;
+        }
+
+        $this->assertTrue($exceptionCaught, 'Expected AccessDeniedException was not thrown');
+
+        $finalComments = $this->manager->getAllComments($taskId);
+        $this->assertCount(0, $finalComments, 'Comment was created despite access denial');
+    }
+
+    public function testProjectViewerCannotCreateSubtask()
+    {
+        $projectId = $this->manager->createProject(array(
+            'name' => 'Test Project for Viewer Subtask',
+            'owner_id' => $this->managerUserId,
+        ));
+
+        $this->assertNotFalse($projectId);
+        $this->assertTrue($this->manager->addProjectUser($projectId, $this->userUserId, 'project-viewer'));
+
+        $taskId = $this->manager->createTask('My Task', $projectId);
+        $this->assertNotFalse($taskId);
+
+        $initialSubtasks = $this->manager->getAllSubtasks($taskId);
+        $this->assertCount(0, $initialSubtasks);
+
+        $exceptionCaught = false;
+        try {
+            $this->user->createSubtask($taskId, 'Subtask from viewer');
+        } catch (\JsonRPC\Exception\AccessDeniedException $e) {
+            $exceptionCaught = true;
+        }
+
+        $this->assertTrue($exceptionCaught, 'Expected AccessDeniedException was not thrown');
+
+        $finalSubtasks = $this->manager->getAllSubtasks($taskId);
+        $this->assertCount(0, $finalSubtasks, 'Subtask was created despite access denial');
+    }
+
+    public function testProjectViewerCannotCreateTaskFile()
+    {
+        $projectId = $this->manager->createProject(array(
+            'name' => 'Test Project for Viewer Task File',
+            'owner_id' => $this->managerUserId,
+        ));
+
+        $this->assertNotFalse($projectId);
+        $this->assertTrue($this->manager->addProjectUser($projectId, $this->userUserId, 'project-viewer'));
+
+        $taskId = $this->manager->createTask('My Task', $projectId);
+        $this->assertNotFalse($taskId);
+
+        $initialFiles = $this->manager->getAllTaskFiles($taskId);
+        $this->assertCount(0, $initialFiles);
+
+        $exceptionCaught = false;
+        try {
+            $this->user->createTaskFile($projectId, $taskId, 'test.txt', base64_encode('test content'));
+        } catch (\JsonRPC\Exception\AccessDeniedException $e) {
+            $exceptionCaught = true;
+        }
+
+        $this->assertTrue($exceptionCaught, 'Expected AccessDeniedException was not thrown');
+
+        $finalFiles = $this->manager->getAllTaskFiles($taskId);
+        $this->assertCount(0, $finalFiles, 'Task file was created despite access denial');
+    }
+
+    public function testProjectViewerCannotUpdateTask()
+    {
+        $projectId = $this->manager->createProject(array(
+            'name' => 'Test Project for Viewer Task Update',
+            'owner_id' => $this->managerUserId,
+        ));
+
+        $this->assertNotFalse($projectId);
+        $this->assertTrue($this->manager->addProjectUser($projectId, $this->userUserId, 'project-viewer'));
+
+        $originalTitle = 'Original Task Title';
+        $originalDescription = 'Original description';
+        $taskId = $this->manager->createTask($originalTitle, $projectId, '', 0, 0, 0, '', $originalDescription);
+        $this->assertNotFalse($taskId);
+
+        $initialTask = $this->manager->getTask($taskId);
+        $this->assertEquals($originalTitle, $initialTask['title']);
+        $this->assertEquals($originalDescription, $initialTask['description']);
+
+        $newTitle = 'Modified Title by Viewer';
+        $newDescription = 'Modified description by viewer';
+
+        $exceptionCaught = false;
+        try {
+            $this->user->updateTask($taskId, $newTitle, null, null, null, $newDescription);
+        } catch (\JsonRPC\Exception\AccessDeniedException $e) {
+            $exceptionCaught = true;
+        }
+
+        $this->assertTrue($exceptionCaught, 'Expected AccessDeniedException was not thrown');
+
+        $finalTask = $this->manager->getTask($taskId);
+        $this->assertEquals($originalTitle, $finalTask['title'], 'Task title was modified despite access denial');
+        $this->assertEquals($originalDescription, $finalTask['description'], 'Task description was modified despite access denial');
+    }
+
+    public function testProjectMemberCanCreateComment()
+    {
+        $projectId = $this->manager->createProject(array(
+            'name' => 'Test Project for Member Comment',
+            'owner_id' => $this->managerUserId,
+        ));
+
+        $this->assertNotFalse($projectId);
+        $this->assertTrue($this->manager->addProjectUser($projectId, $this->userUserId, 'project-member'));
+
+        $taskId = $this->manager->createTask('My Task', $projectId);
+        $this->assertNotFalse($taskId);
+
+        $initialComments = $this->manager->getAllComments($taskId);
+        $this->assertCount(0, $initialComments);
+
+        $commentId = $this->user->createComment($taskId, $this->userUserId, 'Comment from member');
+        $this->assertNotFalse($commentId);
+
+        $finalComments = $this->manager->getAllComments($taskId);
+        $this->assertCount(1, $finalComments);
+        $this->assertEquals('Comment from member', $finalComments[0]['comment']);
+    }
+
+    public function testProjectMemberCanCreateSubtask()
+    {
+        $projectId = $this->manager->createProject(array(
+            'name' => 'Test Project for Member Subtask',
+            'owner_id' => $this->managerUserId,
+        ));
+
+        $this->assertNotFalse($projectId);
+        $this->assertTrue($this->manager->addProjectUser($projectId, $this->userUserId, 'project-member'));
+
+        $taskId = $this->manager->createTask('My Task', $projectId);
+        $this->assertNotFalse($taskId);
+
+        $initialSubtasks = $this->manager->getAllSubtasks($taskId);
+        $this->assertCount(0, $initialSubtasks);
+
+        $subtaskId = $this->user->createSubtask($taskId, 'Subtask from member');
+        $this->assertNotFalse($subtaskId);
+
+        $finalSubtasks = $this->manager->getAllSubtasks($taskId);
+        $this->assertCount(1, $finalSubtasks);
+        $this->assertEquals('Subtask from member', $finalSubtasks[0]['title']);
+    }
+
+    public function testProjectMemberCanUpdateTask()
+    {
+        $projectId = $this->manager->createProject(array(
+            'name' => 'Test Project for Member Task Update',
+            'owner_id' => $this->managerUserId,
+        ));
+
+        $this->assertNotFalse($projectId);
+        $this->assertTrue($this->manager->addProjectUser($projectId, $this->userUserId, 'project-member'));
+
+        $originalTitle = 'Original Task Title';
+        $originalDescription = 'Original description';
+        $taskId = $this->manager->createTask($originalTitle, $projectId, '', 0, 0, 0, '', $originalDescription);
+        $this->assertNotFalse($taskId);
+
+        $initialTask = $this->manager->getTask($taskId);
+        $this->assertEquals($originalTitle, $initialTask['title']);
+
+        $newTitle = 'Modified Title by Member';
+        $newDescription = 'Modified description by member';
+
+        $result = $this->user->updateTask($taskId, $newTitle, null, null, null, $newDescription);
+        $this->assertTrue($result);
+
+        $finalTask = $this->manager->getTask($taskId);
+        $this->assertEquals($newTitle, $finalTask['title']);
+        $this->assertEquals($newDescription, $finalTask['description']);
+    }
 }
